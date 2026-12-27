@@ -41,11 +41,8 @@ module.exports = handler({
         need(ctx, 'view');
         if (ctx.q.id) {
             const v = await findVote(ctx, ctx.q.id);
-            const out = await summary(ctx, v);
-            if (v.bill_id) {
-                const [bill] = await db.select('bills', { id: v.bill_id });
-                if (bill) out.bill = { id: bill.id, year: bill.year, seq: bill.seq, title: bill.title, stage: bill.stage };
-            }
+            const [out, [bill]] = await Promise.all([summary(ctx, v), v.bill_id ? db.select('bills', { id: v.bill_id }) : []]);
+            if (bill) out.bill = { id: bill.id, year: bill.year, seq: bill.seq, title: bill.title, stage: bill.stage };
             return out;
         }
         return { votes: await db.select('votes', { space_id: ctx.space.id }, 'created_at.desc') };
