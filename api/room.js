@@ -12,11 +12,12 @@ const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const keyOk = (room, key) => typeof key === 'string' && key.length > 0 && safeEqual(hash(key), room.key_hash);
 const codeOk = c => /^\d{6}$/.test(String(c || '')) || fail(400, '방 번호는 숫자 6자리예요.');
 
-async function getRoom(code) {
+// needVotes(room): 표까지 읽어야 하는지. 학생 화면은 공개 전에 표를 쓰지 않으므로 읽지 않음
+async function getRoom(code, needVotes = () => true) {
     codeOk(code);
     const [room] = await db.select('rooms', { code: String(code) });
     if (!room || new Date(room.expires_at) < new Date()) fail(404, '그런 투표방이 없거나 기간(2일)이 지났어요. 번호를 다시 확인해 주세요.');
-    return { room, votes: await db.select('room_ballots', { room_code: room.code }) };
+    return { room, votes: needVotes(room) ? await db.select('room_ballots', { room_code: room.code }) : null };
 }
 
 // 같은 표끼리 묶어 [{order, n}]
@@ -26,14 +27,15 @@ function groupVotes(votes) {
     return Object.entries(count).map(([k, n]) => ({ order: k.split(',').map(Number), n }));
 }
 function publicState(room, votes, isTeacher) {
-    const s = { q: room.q, cands: room.cands, method: room.method, open: room.open, revealed: room.revealed, count: votes.length };
+    const s = { q: room.q, cands: room.cands, method: room.method, open: room.open, revealed: room.revealed };
+    if (votes) s.count = votes.length;
     if (room.revealed || isTeacher) s.groups = groupVotes(votes);
     return s;
 }
 
 module.exports = handler({
     GET: async ({ q }) => {
-        const { room, votes } = await getRoom(q.code);
+        const { room, votes } = await getRoom(q.code, r => r.revealed || keyOk(r, q.key));
         return publicState(room, votes, keyOk(room, q.key));
     },
     POST: {
@@ -58,7 +60,7 @@ module.exports = handler({
             fail(503, '방 번호를 만들지 못했어요. 다시 시도해 주세요.');
         },
         vote: async ({ body }) => {
-            const { room } = await getRoom(body.code);
+            const { room } = await getRoom(body.code, () => false);
             // ponytail: 기기마다 임의 번호 하나로 한 표만 인정. 브라우저 기록을 지우면 다시 낼 수 있음 (로그인 없이 쓰는 대가)
             const voter = String(body.voter || '');
             const order = Array.isArray(body.order) ? body.order.map(Number) : [];
