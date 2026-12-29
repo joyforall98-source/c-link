@@ -1,5 +1,6 @@
 // 서버 흐름 점검: node check.js (환경 변수 없이 메모리 저장소로 실행, 배포에는 포함하지 않음)
 const assert = require('assert');
+const db = require('./lib/db');
 const api = { space: require('./api/space'), bills: require('./api/bills'), meetings: require('./api/meetings'), votes: require('./api/votes'), room: require('./api/room') };
 
 async function call(name, token, body, query) {
@@ -92,6 +93,16 @@ async function call(name, token, body, query) {
     assert.deepStrictEqual([shown.count, shown.groups], [1, [{ order: [1], n: 1 }]]);
     assert.strictEqual((await call('room', '', { action: 'vote', code: room.code, voter: 'roomdev3', order: [1] })).status, 409);
     assert.strictEqual((await call('room', '', null, { code: '000000' })).status, 404);
+
+    // 안건 번호는 학년도마다 따로, 빈 번호가 있어도 가장 큰 번호 다음. 3000건이 차면 더 받지 않음
+    const add = (year, seq) => db.insert('bills', { id: `${year}-${seq}`, space_id: ob.space_id, year, seq });
+    const more = () => call('bills', officer, { action: 'create', title: 't', reason: 'r', content: 'c', role: '회장' });
+    await add(ob.year - 1, 900);
+    await add(ob.year, 20);
+    assert.strictEqual((await more()).bill.seq, 21);
+    for (let n = (await db.select('bills', { space_id: ob.space_id })).length; n < 2999; n++) await add(ob.year - 2, n);
+    assert.strictEqual((await more()).bill.seq, 22);
+    assert.strictEqual((await more()).status, 400);
 
     console.log('모든 점검 통과');
 })().catch(e => { console.error(e); process.exit(1); });
