@@ -72,10 +72,14 @@ module.exports = handler({
                 stage: 'received', result: null, yes_count: null, no_count: null, abstain_count: null, reply: null,
                 created_at: now(), updated_at: now()
             };
-            const all = await db.select('bills', { space_id: ctx.space.id });
-            if (all.length >= MAX_BILLS) fail(400, '안건 수가 너무 많아요. 선생님께 알려 주세요.');
+            // 글은 받지 않고 두 가지만 물음: MAX_BILLS 번째 안건이 있는지, 이번 학년도의 마지막 번호
+            const [[full], [last]] = await Promise.all([
+                db.select('bills', { space_id: ctx.space.id }, undefined, { cols: 'id', limit: 1, offset: MAX_BILLS - 1 }),
+                db.select('bills', { space_id: ctx.space.id, year: bill.year }, 'seq.desc', { cols: 'seq', limit: 1 })
+            ]);
+            if (full) fail(400, '안건 수가 너무 많아요. 선생님께 알려 주세요.');
             // 일련번호: 같은 학년도 안에서 1부터. 동시에 접수되면 다시 매김
-            let seq = Math.max(0, ...all.filter(x => x.year === bill.year).map(x => x.seq));
+            let seq = last ? last.seq : 0;
             for (let i = 0; ; i++) {
                 try { bill.seq = ++seq; await db.insert('bills', bill); break; }
                 catch (e) { if (!(e instanceof db.Conflict) || i > 5) throw e; }
