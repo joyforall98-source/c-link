@@ -39,12 +39,11 @@ module.exports = handler({
             const bill = await findBill(ctx, ctx.q.id);
             const [events, meetings, votes] = await Promise.all([
                 db.select('bill_events', { bill_id: bill.id }, 'at.asc'),
-                db.select('meetings', { space_id: ctx.space.id }, 'held_on.asc'),
+                db.select('meetings', { space_id: ctx.space.id }, 'held_on.asc', { cols: 'id,title,held_on', has: { items: { bill_id: bill.id } } }),
                 db.select('votes', { bill_id: bill.id }, 'created_at.asc')
             ]);
             return {
-                bill, events,
-                meetings: meetings.filter(m => m.items.some(i => i.bill_id === bill.id)).map(m => ({ id: m.id, title: m.title, held_on: m.held_on })),
+                bill, events, meetings,
                 votes: votes.map(v => ({ id: v.id, title: v.title, kind: v.kind, open: v.open, revealed: v.revealed, applied: v.applied }))
             };
         }

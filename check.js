@@ -65,7 +65,8 @@ async function call(name, token, body, query) {
     assert.strictEqual((await call('bills', officer, { action: 'advance', id: b1.id, to: 'done' })).bill.stage, 'done');
     const detail = await call('bills', viewer, null, { id: b1.id });
     assert.deepStrictEqual(detail.events.map(e => e.stage), ['received', 'review', 'tabled', 'decided', 'proposed', 'answered', 'done']);
-    assert.strictEqual(detail.meetings.length, 1);
+    assert.deepStrictEqual(detail.meetings, [{ id: m.meeting.id, title: '제1차 대의원회', held_on: '2026-10-05' }]);
+    assert.deepStrictEqual((await call('bills', viewer, null, { id: ob.id })).meetings, []); // 회의에 오르지 않은 안건
 
     // 선택 표결 (결선투표)
     const cv = (await call('votes', officer, { action: 'start', kind: 'choice', title: '체육대회 종목', options: ['피구', '줄다리기', '계주'], method: 'runoff' })).vote;
